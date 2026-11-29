@@ -1,8 +1,8 @@
 # SimpleServiceManager
-Simple wrapper over Microsoft.Extensions.DependencyInjection combining ServiceCollection, ServiceProvider and ConfigurationBuilder. It's useful for application types which does not support DI out of the box (console applications, unit tests, ...). Supports projects targeting .NET8 framework.
+Simple wrapper over Microsoft.Extensions.DependencyInjection combining ServiceCollection, ServiceProvider and ConfigurationBuilder. It's useful for application types which does not support DI out of the box (console applications, unit tests, ...). Supports projects targeting .NET 11 framework.
 
 ## SDK
-.NET8 https://dotnet.microsoft.com/en-us/download/visual-studio-sdks
+.NET 11 https://dotnet.microsoft.com/en-us/download/visual-studio-sdks
 
 # Getting Started
 
