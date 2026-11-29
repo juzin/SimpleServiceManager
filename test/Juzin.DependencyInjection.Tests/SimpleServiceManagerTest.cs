@@ -145,53 +145,46 @@ namespace Juzin.DependencyInjection.Tests
             Assert.IsNull(serviceTwo);
         }
 
-        [ExpectedException(typeof(InvalidOperationException))]
         [TestMethod]
         public void GetRequiredServiceForNotConfiguredServiceReturnsNullTest()
         {
             _serviceManager.BuildServiceProvider();
 
-            _ = _serviceManager.GetRequiredService<IFooServiceTwo>();
+            Assert.ThrowsExactly<InvalidOperationException>(() => _serviceManager.GetRequiredService<IFooServiceTwo>());
         }
 
-        [ExpectedException(typeof(InvalidOperationException))]
         [TestMethod]
         public void GetRequiredServiceBeforeContainerBuiltExpectedExceptionTest()
         {
-            _ = _serviceManager
-                .GetRequiredService<IFooServiceOne>();
+            Assert.ThrowsExactly<InvalidOperationException>(() => _serviceManager.GetRequiredService<IFooServiceOne>());
         }
 
-        [ExpectedException(typeof(InvalidOperationException))]
         [TestMethod]
         public void GetServiceBeforeContainerBuiltExpectedExceptionTest()
         {
-            _ = _serviceManager
-                .GetService<IFooServiceOne>();
+            Assert.ThrowsExactly<InvalidOperationException>(() => _serviceManager.GetService<IFooServiceOne>());
         }
 
-        [ExpectedException(typeof(InvalidOperationException))]
         [TestMethod]
         public void ConfigureAfterContainerBuiltExpectedExceptionTest()
         {
             _serviceManager.BuildServiceProvider();
 
-            _ = _serviceManager.Configure(c =>
+            Assert.ThrowsExactly<InvalidOperationException>(() => _serviceManager.Configure(c =>
             {
                 c.AddJsonFile("appsettings.json", optional: false, reloadOnChange: false);
-            });
+            }));
         }
 
-        [ExpectedException(typeof(InvalidOperationException))]
         [TestMethod]
         public void ConfigureServicesAfterContainerBuiltExpectedExceptionTest()
         {
             _serviceManager.BuildServiceProvider();
 
-            _ = _serviceManager.ConfigureServices(c =>
+            Assert.ThrowsExactly<InvalidOperationException>(() => _serviceManager.ConfigureServices(c =>
             {
                 c.AddTransient<IFooServiceOne, FooServiceOne>();
-            });
+            }));
         }
     }
 }
