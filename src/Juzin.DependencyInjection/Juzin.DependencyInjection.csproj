@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
     <Authors>Juzin</Authors>
     <Description>Simple DI wrapper combining ServiceCollection, ServiceProvider, ConfigurationBuilder.</Description>
     <RepositoryUrl>https://github.com/juzin/SimpleServiceManager.git</RepositoryUrl>
