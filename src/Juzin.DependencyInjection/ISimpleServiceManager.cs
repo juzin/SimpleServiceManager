@@ -10,7 +10,7 @@ namespace Juzin.DependencyInjection
     public interface ISimpleServiceManager : IDisposable, IAsyncDisposable
     {
         /// <summary>
-        /// Service Collection with registered types
+        /// Service Collection with registered types. Becomes read-only once the service provider is built.
         /// </summary>
         IServiceCollection ServiceCollection { get; }
         
@@ -76,6 +76,8 @@ namespace Juzin.DependencyInjection
 
         /// <summary>
         /// Action delegate for configuring IConfigurationBuilder.
+        /// Can be called multiple times, sources are accumulated and the registered <see cref="IConfiguration"/> is replaced
+        /// with the newly built one. Configuration returned from a previous call is disposed.
         /// </summary>
         /// <param name="configureBuilderAction">IConfigurationBuilder action</param>
         /// <returns>Created <see cref="IConfigurationRoot"/></returns>
@@ -122,6 +124,22 @@ namespace Juzin.DependencyInjection
         /// </summary>
         /// <typeparam name="TService">The type of service object to get.</typeparam>
         /// <returns></returns>
-        TService GetService<TService>() where TService : class;
+        TService? GetService<TService>() where TService : class;
+
+        /// <summary>
+        /// Creates a new <see cref="IServiceScope"/> that can be used to resolve scoped services,
+        /// e.g. one scope per test or per command. Dispose the scope to release scoped services.
+        /// </summary>
+        /// <returns>New service scope.</returns>
+        IServiceScope CreateScope()
+            => GetRequiredService<IServiceScopeFactory>().CreateScope();
+
+        /// <summary>
+        /// Creates a new <see cref="AsyncServiceScope"/> that can be used to resolve scoped services
+        /// and disposed asynchronously with <c>await using</c>.
+        /// </summary>
+        /// <returns>New async service scope.</returns>
+        AsyncServiceScope CreateAsyncScope()
+            => new(CreateScope());
     }
 }

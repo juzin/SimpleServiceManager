@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using System;
 using System.Threading.Tasks;
 
@@ -13,26 +14,28 @@ namespace Juzin.DependencyInjection
         #region Private fields
 
         private readonly IConfigurationBuilder _configurationBuilder;
-        private ServiceProvider _serviceProvider;
+        private readonly ServiceCollection _serviceCollection = new();
+        private ServiceProvider? _serviceProvider;
+        private IConfigurationRoot? _configuration;
         private bool _disposed;
         #endregion
 
         #region Properties
 
         /// <summary>
-        /// Service collections
+        /// Service collection with registered types. Becomes read-only once the service provider is built.
         /// </summary>
-        public IServiceCollection ServiceCollection { get; } = new ServiceCollection();
+        public IServiceCollection ServiceCollection => _serviceCollection;
 
         #endregion
-        
+
         #region Constructors
         /// <summary>
         /// Initializes new instance of <see cref="SimpleServiceManager"/> class.
         /// </summary>
         public SimpleServiceManager()
         {
-            ServiceCollection.AddSingleton<ISimpleServiceManager>(this);
+            _serviceCollection.AddSingleton<ISimpleServiceManager>(this);
             _configurationBuilder = new ConfigurationBuilder();
         }
         #endregion
@@ -43,8 +46,8 @@ namespace Juzin.DependencyInjection
             where TService : class
             where TImplementation : class, TService
         {
-            IsServicesProviderNotBuild();
-            ServiceCollection.AddSingleton<TService, TImplementation>();
+            EnsureServiceProviderNotBuilt();
+            _serviceCollection.AddSingleton<TService, TImplementation>();
             return this;
         }
 
@@ -52,8 +55,8 @@ namespace Juzin.DependencyInjection
         public ISimpleServiceManager AddSingleton<TService>()
             where TService : class
         {
-            IsServicesProviderNotBuild();
-            ServiceCollection.AddSingleton<TService>();
+            EnsureServiceProviderNotBuilt();
+            _serviceCollection.AddSingleton<TService>();
             return this;
         }
 
@@ -61,8 +64,8 @@ namespace Juzin.DependencyInjection
         public ISimpleServiceManager AddSingleton<TService>(TService implementationInstance)
             where TService : class
         {
-            IsServicesProviderNotBuild();
-            ServiceCollection.AddSingleton(implementationInstance);
+            EnsureServiceProviderNotBuilt();
+            _serviceCollection.AddSingleton(implementationInstance);
             return this;
         }
 
@@ -71,8 +74,8 @@ namespace Juzin.DependencyInjection
             where TService : class
             where TImplementation : class, TService
         {
-            IsServicesProviderNotBuild();
-            ServiceCollection.AddTransient<TService, TImplementation>();
+            EnsureServiceProviderNotBuilt();
+            _serviceCollection.AddTransient<TService, TImplementation>();
             return this;
         }
 
@@ -80,8 +83,8 @@ namespace Juzin.DependencyInjection
         public ISimpleServiceManager AddTransient<TService>()
             where TService : class
         {
-            IsServicesProviderNotBuild();
-            ServiceCollection.AddTransient<TService>();
+            EnsureServiceProviderNotBuilt();
+            _serviceCollection.AddTransient<TService>();
             return this;
         }
 
@@ -90,8 +93,8 @@ namespace Juzin.DependencyInjection
             where TService : class
             where TImplementation : class, TService
         {
-            IsServicesProviderNotBuild();
-            ServiceCollection.AddScoped<TService, TImplementation>();
+            EnsureServiceProviderNotBuilt();
+            _serviceCollection.AddScoped<TService, TImplementation>();
             return this;
         }
 
@@ -99,8 +102,8 @@ namespace Juzin.DependencyInjection
         public ISimpleServiceManager AddScoped<TService>()
             where TService : class
         {
-            IsServicesProviderNotBuild();
-            ServiceCollection.AddScoped<TService>();
+            EnsureServiceProviderNotBuilt();
+            _serviceCollection.AddScoped<TService>();
             return this;
         }
 
@@ -108,11 +111,17 @@ namespace Juzin.DependencyInjection
         public IConfigurationRoot Configure(Action<IConfigurationBuilder> configureBuilderAction)
         {
             ArgumentNullException.ThrowIfNull(configureBuilderAction);
+            EnsureServiceProviderNotBuilt();
 
-            IsServicesProviderNotBuild();
             configureBuilderAction.Invoke(_configurationBuilder);
             var configuration = _configurationBuilder.Build();
-            ServiceCollection.AddSingleton<IConfiguration>(configuration);
+
+            // Replace configuration from a previous Configure call instead of registering a second one,
+            // and release its resources (e.g. file watchers created by reloadOnChange).
+            _serviceCollection.Replace(ServiceDescriptor.Singleton<IConfiguration>(configuration));
+            (_configuration as IDisposable)?.Dispose();
+            _configuration = configuration;
+
             return configuration;
         }
 
@@ -120,47 +129,47 @@ namespace Juzin.DependencyInjection
         public ISimpleServiceManager ConfigureServices(Action<IServiceCollection> serviceCollectionAction)
         {
             ArgumentNullException.ThrowIfNull(serviceCollectionAction);
-            IsServicesProviderNotBuild();
-            serviceCollectionAction.Invoke(ServiceCollection);
+            EnsureServiceProviderNotBuilt();
+            serviceCollectionAction.Invoke(_serviceCollection);
             return this;
         }
 
         /// <inheritdoc/>
         public IServiceProvider BuildServiceProvider()
-        {
-            IsServicesProviderNotBuild();
-            return _serviceProvider = ServiceCollection.BuildServiceProvider();
-        }
+            => BuildServiceProvider(new ServiceProviderOptions());
 
         /// <inheritdoc/>
         public IServiceProvider BuildServiceProvider(bool validateScopes)
-        {
-            IsServicesProviderNotBuild();
-            return _serviceProvider = ServiceCollection.BuildServiceProvider(validateScopes);
-        }
+            => BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = validateScopes });
 
         /// <inheritdoc/>
         public IServiceProvider BuildServiceProvider(ServiceProviderOptions options)
         {
-            IsServicesProviderNotBuild();
-            return _serviceProvider = ServiceCollection.BuildServiceProvider(options);
+            ArgumentNullException.ThrowIfNull(options);
+            EnsureServiceProviderNotBuilt();
+
+            _serviceProvider = _serviceCollection.BuildServiceProvider(options);
+            _serviceCollection.MakeReadOnly();
+            return _serviceProvider;
         }
 
         /// <inheritdoc/>
         public TService GetRequiredService<TService>()
             where TService : class
-        {
-            IsServiceProviderBuild();
-            return _serviceProvider.GetRequiredService<TService>();
-        }
+            => EnsureServiceProviderBuilt().GetRequiredService<TService>();
 
         /// <inheritdoc/>
-        public TService GetService<TService>()
+        public TService? GetService<TService>()
             where TService : class
-        {
-            IsServiceProviderBuild();
-            return _serviceProvider.GetService<TService>();
-        }
+            => EnsureServiceProviderBuilt().GetService<TService>();
+
+        /// <inheritdoc/>
+        public IServiceScope CreateScope()
+            => EnsureServiceProviderBuilt().CreateScope();
+
+        /// <inheritdoc/>
+        public AsyncServiceScope CreateAsyncScope()
+            => EnsureServiceProviderBuilt().CreateAsyncScope();
         #endregion
 
         #region IDisposable members
@@ -174,15 +183,15 @@ namespace Juzin.DependencyInjection
         /// <inheritdoc/>
         public async ValueTask DisposeAsync()
         {
-            await DisposeAsyncCore();
+            await DisposeAsyncCore().ConfigureAwait(false);
             Dispose(false);
             GC.SuppressFinalize(this);
         }
 
         /// <summary>
-        /// Disposes underlying service provider.
+        /// Disposes underlying service provider and configuration.
         /// </summary>
-        /// <param name="disposing"></param>
+        /// <param name="disposing">true when called from <see cref="Dispose()"/>.</param>
         protected virtual void Dispose(bool disposing)
         {
             if (_disposed)
@@ -192,38 +201,43 @@ namespace Juzin.DependencyInjection
             if (disposing)
             {
                 _serviceProvider?.Dispose();
+                (_configuration as IDisposable)?.Dispose();
             }
             _disposed = true;
         }
 
         /// <summary>
-        /// Disposes underlying service provider async.
+        /// Disposes underlying service provider and configuration asynchronously.
         /// </summary>
         protected virtual async ValueTask DisposeAsyncCore()
         {
+            if (_disposed)
+            {
+                return;
+            }
             if (_serviceProvider is not null)
             {
-                await _serviceProvider.DisposeAsync();
+                await _serviceProvider.DisposeAsync().ConfigureAwait(false);
             }
-            _serviceProvider = null;
+            (_configuration as IDisposable)?.Dispose();
         }
         #endregion
 
         #region Private members
-        private void IsServicesProviderNotBuild()
+        private void EnsureServiceProviderNotBuilt()
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (_serviceProvider is not null)
             {
-                throw new InvalidOperationException("Service provider is already build. You cannot add additional services or setup any configuration.");
+                throw new InvalidOperationException("Service provider is already built. You cannot add additional services or setup any configuration.");
             }
         }
 
-        private void IsServiceProviderBuild()
+        private ServiceProvider EnsureServiceProviderBuilt()
         {
-            if (_serviceProvider is null)
-            {
-                throw new InvalidOperationException("Service provider is not build. Call BuildServiceProvider() before calling get service from container.");
-            }
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return _serviceProvider
+                ?? throw new InvalidOperationException("Service provider is not built. Call BuildServiceProvider() before getting services from the container.");
         }
         #endregion
     }
